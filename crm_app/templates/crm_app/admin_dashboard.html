@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block header %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="admin-dashboard">
+    <h2>Welcome, Admin!</h2>
+
+    <h3>Global Configuration</h3>
+    <form method="post" action="{% url 'update_config' %}">
+        {% csrf_token %}
+        <p>
+            <label for="attendanceEnabled">Attendance Enabled:</label>
+            <input type="checkbox" id="attendanceEnabled" name="attendanceEnabled" {% if config.attendanceEnabled %}checked{% endif %}>
+        </p>
+        <p>
+            <label for="salaryModuleEnabled">Salary Module Enabled:</label>
+            <input type="checkbox" id="salaryModuleEnabled" name="salaryModuleEnabled" {% if config.salaryModuleEnabled %}checked{% endif %}>
+        </p>
+        <p>
+            <label for="taskModuleEnabled">Task Module Enabled:</label>
+            <input type="checkbox" id="taskModuleEnabled" name="taskModuleEnabled" {% if config.taskModuleEnabled %}checked{% endif %}>
+        </p>
+        <p>
+            <label for="learningCenterMode">Learning Center Mode:</label>
+            <input type="checkbox" id="learningCenterMode" name="learningCenterMode" {% if config.learningCenterMode %}checked{% endif %}>
+        </p>
+        <p>
+            <label for="darkMode">Dark Mode:</label>
+            <input type="checkbox" id="darkMode" name="darkMode" {% if config.darkMode %}checked{% endif %}>
+        </p>
+        <p>
+            <label for="appTitle">App Title:</label>
+            <input type="text" id="appTitle" name="appTitle" value="{{ config.appTitle }}">
+        </p>
+        <button type="submit">Save Configuration</button>
+    </form>
+
+    <h3>User Management (Mock)</h3>
+    <ul>
+        {% for user_obj in users %}
+            <li>{{ user_obj.username }} ({{ user_obj.email }}) - Superuser: {{ user_obj.is_superuser }}</li>
+        {% endfor %}
+    </ul>
+
+    <!-- More admin features will go here -->
+</div>
+{% endblock %}

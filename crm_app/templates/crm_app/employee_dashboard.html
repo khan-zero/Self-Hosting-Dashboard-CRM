@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+
+{% block title %}Employee Dashboard{% endblock %}
+
+{% block header %}Employee Dashboard{% endblock %}
+
+{% block content %}
+<div class="employee-dashboard">
+    <h2>Welcome, {{ request.user.username }}!</h2>
+
+    <h3>Your Profile</h3>
+    <p>Public User ID: {{ user_profile.public_user_id|default:"Not set" }}</p>
+    <p>Job Field: {{ user_profile.jobField|default:"Not set" }}</p>
+
+    {% if config.attendanceEnabled %}
+        <h3>Attendance Clock</h3>
+        <p>Clock In/Out functionality here...</p>
+    {% endif %}
+
+    {% if config.taskModuleEnabled %}
+        <h3>Your Tasks</h3>
+        <p>Personal task board here...</p>
+    {% endif %}
+
+    {% if config.salaryModuleEnabled %}
+        <h3>Salary Information</h3>
+        <p>Salary calculation and history here...</p>
+    {% endif %}
+
+    <!-- More employee features will go here -->
+</div>
+{% endblock %}
