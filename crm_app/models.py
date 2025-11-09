@@ -49,3 +49,27 @@ class Task(models.Model):
         return self.title
 
 # Create your models here.
+
+class DashboardWidget(models.Model):
+    """
+    Stores the configuration and layout for a single widget on a user's dashboard.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='dashboard_widgets')
+    widget_id = models.CharField(max_length=100) # A unique ID for the widget on the frontend
+    widget_type = models.CharField(max_length=50, default='kpi') # e.g., 'kpi', 'chart', 'table'
+    
+    # Gridstack.js properties
+    x = models.IntegerField(default=0)
+    y = models.IntegerField(default=0)
+    width = models.IntegerField(default=2)
+    height = models.IntegerField(default=1)
+
+    # Widget-specific configuration
+    config = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        unique_together = ('user', 'widget_id') # Each user has a unique set of widget IDs
+        ordering = ['y', 'x'] # Order widgets by their position on the grid
+
+    def __str__(self):
+        return f"{self.user.username} - {self.widget_id} ({self.widget_type})"

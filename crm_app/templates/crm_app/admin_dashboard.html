@@ -2,11 +2,36 @@
 
 {% block title %}Admin Dashboard{% endblock %}
 
+{% block extra_head %}
+<!-- Gridstack CSS -->
+<link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.0/dist/gridstack.min.css" rel="stylesheet"/>
+<style>
+    .grid-stack-item-content {
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        padding: 10px;
+    }
+    body.dark-mode .grid-stack-item-content {
+        background-color: #495057;
+        border-color: #6c757d;
+    }
+</style>
+{% endblock %}
+
+
 {% block header %}Admin Dashboard{% endblock %}
 
 {% block content %}
 <div class="admin-dashboard">
     <h2>Welcome, Admin!</h2>
+
+    <hr>
+
+    <h3>Dynamic Dashboard</h3>
+    <div class="grid-stack"></div>
+
+    <hr>
 
     <h3>Global Configuration</h3>
     <form method="post" action="{% url 'update_config' %}">
@@ -18,7 +43,7 @@
         <p>
             <label for="salaryModuleEnabled">Salary Module Enabled:</label>
             <input type="checkbox" id="salaryModuleEnabled" name="salaryModuleEnabled" {% if config.salaryModuleEnabled %}checked{% endif %}>
-        </p>
+        p>
         <p>
             <label for="taskModuleEnabled">Task Module Enabled:</label>
             <input type="checkbox" id="taskModuleEnabled" name="taskModuleEnabled" {% if config.taskModuleEnabled %}checked{% endif %}>
@@ -47,4 +72,91 @@
 
     <!-- More admin features will go here -->
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- Gridstack JS -->
+<script src="https://cdn.jsdelivrnet.net/npm/gridstack@10.3.0/dist/gridstack-all.js"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Debounce function to limit API calls
+    function debounce(func, wait) {
+        let timeout;
+        return function(...args) {
+            const context = this;
+            clearTimeout(timeout);
+            timeout = setTimeout(() => func.apply(context, args), wait);
+        };
+    }
+
+    // Function to get CSRF token from cookies
+    function getCsrfToken() {
+        return document.cookie.split('; ')
+            .find(row => row.startsWith('csrftoken='))
+            ?.split('=')[1];
+    }
+
+    const grid = GridStack.init({
+        float: true, // enable floating widgets
+        cellHeight: '70px',
+        minRow: 1,
+    });
+
+    // Load initial widgets
+    fetch("{% url 'api_widgets' %}")
+        .then(response => response.json())
+        .then(data => {
+            if (data.length > 0) {
+                grid.load(data.map(w => ({
+                    x: w.x,
+                    y: w.y,
+                    w: w.width,
+                    h: w.height,
+                    id: w.widget_id,
+                    content: `<b>${w.widget_type.toUpperCase()}</b><br>${w.widget_id}`
+                })));
+            } else {
+                // Load some default widgets if none are saved
+                const defaultWidgets = [
+                    {x: 0, y: 0, w: 2, h: 1, id: 'kpi-users', content: '<b>KPI</b><br>Total Users'},
+                    {x: 2, y: 0, w: 2, h: 2, id: 'chart-tasks', content: '<b>Chart</b><br>Tasks Completed'},
+                    {x: 4, y: 0, w: 2, h: 1, id: 'kpi-revenue', content: '<b>KPI</b><br>Revenue'},
+                ];
+                grid.load(defaultWidgets);
+            }
+        });
+
+    // Save layout on change
+    const saveLayout = debounce(() => {
+        const serializedData = grid.save(true, true).map(node => ({
+            widget_id: node.id,
+            widget_type: node.content.split('<br>')[0].replace('<b>', '').replace('</b>', '').toLowerCase(), // Infer type from content for now
+            x: node.x,
+            y: node.y,
+            width: node.w,
+            height: node.h,
+            config: {} // Empty config for now
+        }));
+
+        fetch("{% url 'api_widgets' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCsrfToken(),
+            },
+            body: JSON.stringify(serializedData),
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log('Layout saved:', data);
+        })
+        .catch(error => {
+            console.error('Error saving layout:', error);
+        });
+    }, 1000); // Wait 1 second after the last change to save
+
+    grid.on('change', saveLayout);
+});
+</script>
 {% endblock %}

@@ -2,6 +2,20 @@
 
 This document summarizes the significant modifications made to the `self_hosting_crm` project.
 
+## Dynamic Dashboard & Project Pivot
+
+*   **Strategic Pivot to Self-Hosted Model:**
+    *   Updated `blueprint_self_hosting.md` and created `new_update.md` to reflect a fundamental shift from a multi-tenant cloud service to a "self-hosted BI dashboard in a box."
+    *   The new architecture centers on the PyQt5 GUI as the end-user product for managing a local, single-tenant Django server.
+
+*   **Dynamic Dashboard Layout Implementation:**
+    *   Created a `requirements.txt` file and added `djangorestframework` to support API development.
+    *   Added a `.gitignore` file to exclude `venv`, `db.sqlite3`, and `__pycache__` directories from version control.
+    *   Defined a new `DashboardWidget` model in `crm_app/models.py` to store user-specific widget layouts (position, size, type).
+    *   Created a REST API endpoint (`/api/widgets/`) for fetching and saving dashboard layouts. This includes a `DashboardWidgetSerializer` and an `APIView` in `crm_app/views.py`.
+    *   Separated API URLs into `crm_app/api_urls.py` for better code organization.
+    *   Integrated `Gridstack.js` into the Admin Dashboard (`admin_dashboard.html`). The dashboard now features a drag-and-drop grid where widget layouts are loaded from and saved to the backend, persisting between sessions.
+
 ## Initial Setup (Django & PyQt)
 
 *   **Project Initialization:**

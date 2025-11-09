@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <!-- Placeholder for Tailwind CSS if it gets integrated later -->
     <!-- <link href="{% static 'css/tailwind.css' %}" rel="stylesheet"> -->
+    {% block extra_head %}{% endblock %}
 </head>
 <body class="{% if config.darkMode %}dark-mode{% endif %}">
     <header>
@@ -27,5 +28,7 @@
     <footer>
         <p>&copy; 2025 Dynamic Enterprise Suite</p>
     </footer>
+
+    {% block extra_js %}{% endblock %}
 </body>
 </html>

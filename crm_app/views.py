@@ -64,3 +64,48 @@ def update_config(request):
     config.save()
 
     return redirect('admin_dashboard')
+
+
+# API Views
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from .serializers import DashboardWidgetSerializer
+from .models import DashboardWidget
+
+class DashboardWidgetAPI(APIView):
+    """
+    API for managing dashboard widgets.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """
+        Return a list of all dashboard widgets for the current user.
+        """
+        widgets = DashboardWidget.objects.filter(user=request.user)
+        serializer = DashboardWidgetSerializer(widgets, many=True)
+        return Response(serializer.data)
+
+    def post(self, request):
+        """
+        Batch create/update dashboard widgets.
+        The request data should be a list of widget objects.
+        """
+        widget_data_list = request.data
+        if not isinstance(widget_data_list, list):
+            return Response({"error": "Request data must be a list of widget objects."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Delete all existing widgets for this user to handle deletions.
+        # A more sophisticated approach might handle updates individually, but this is simpler for a full layout save.
+        DashboardWidget.objects.filter(user=request.user).delete()
+
+        serializer = DashboardWidgetSerializer(data=widget_data_list, many=True)
+        if serializer.is_valid():
+            # Add the user to each widget instance before saving
+            for widget_data in serializer.validated_data:
+                DashboardWidget.objects.create(user=request.user, **widget_data)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
