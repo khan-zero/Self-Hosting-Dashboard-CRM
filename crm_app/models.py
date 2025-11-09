@@ -50,6 +50,19 @@ class Task(models.Model):
 
 # Create your models here.
 
+class DataSource(models.Model):
+    """
+    Represents a data source connected by a user, e.g., an uploaded CSV file.
+    """
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='data_sources')
+    name = models.CharField(max_length=100)
+    source_type = models.CharField(max_length=50, default='csv') # e.g., 'csv', 'google_analytics'
+    file = models.FileField(upload_to='user_uploads/', blank=True, null=True) # Path relative to MEDIA_ROOT
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} ({self.source_type}) - {self.user.username}"
+
 class DashboardWidget(models.Model):
     """
     Stores the configuration and layout for a single widget on a user's dashboard.
@@ -66,6 +79,7 @@ class DashboardWidget(models.Model):
 
     # Widget-specific configuration
     config = models.JSONField(default=dict, blank=True)
+    data_source = models.ForeignKey(DataSource, on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         unique_together = ('user', 'widget_id') # Each user has a unique set of widget IDs

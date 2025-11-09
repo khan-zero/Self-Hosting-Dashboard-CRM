@@ -2,6 +2,20 @@
 
 This document summarizes the significant modifications made to the `self_hosting_crm` project.
 
+## KPI Widget & Data Display
+
+*   **Data Source Connection:**
+    *   Added a `ForeignKey` from the `DashboardWidget` model to the `DataSource` model, allowing widgets to be linked to a data source.
+    *   Updated the API and Serializer to handle the new `data_source` relationship.
+*   **Enhanced Configuration Modal:**
+    *   Integrated the Papa Parse library to parse CSV files in the browser.
+    *   The widget configuration modal now dynamically fetches the headers from a selected CSV file and populates a "Column" dropdown.
+    *   Added an "Aggregation" dropdown with "Count" and "Sum" options.
+    *   The selected column and aggregation are now saved to the widget's `config` JSON field.
+*   **Live Data Rendering:**
+    *   Implemented a `renderAllWidgets` JavaScript function that runs on page load.
+    *   This function fetches the CSV data for each configured widget, performs the selected calculation (Count or Sum), and displays the final value in the widget, completing the data display loop.
+
 ## Dynamic Dashboard & Project Pivot
 
 *   **Strategic Pivot to Self-Hosted Model:**

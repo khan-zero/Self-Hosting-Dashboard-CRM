@@ -1,8 +1,10 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
-from .models import Config, UserProfile, Attendance, Task
+from .models import Config, UserProfile, Attendance, Task, DataSource
 from django.contrib.auth.models import User
 from django.views.decorators.http import require_POST
+import json
+from django.core.serializers import serialize
 
 # Home View - redirects to appropriate dashboard based on user role
 @login_required
@@ -22,10 +24,15 @@ def admin_dashboard(request):
     if not config:
         config = Config.objects.create() # Create if it doesn't exist
 
+    data_sources = DataSource.objects.filter(user=request.user)
+    data_sources_json = serialize('json', data_sources, fields=('name',))
+
+
     context = {
         'config': config,
         'users': User.objects.all(),
-        # Add more context for admin features later
+        'data_sources': data_sources,
+        'data_sources_json': data_sources_json,
     }
     return render(request, 'crm_app/admin_dashboard.html', context)
 
@@ -63,6 +70,27 @@ def update_config(request):
     config.appTitle = request.POST.get('appTitle', config.appTitle)
     config.save()
 
+    return redirect('admin_dashboard')
+
+@login_required
+def upload_csv(request):
+    if not request.user.is_superuser:
+        return redirect('home_view')
+
+    if request.method == 'POST':
+        # Simple validation
+        if 'csv_file' in request.FILES and 'source_name' in request.POST:
+            source_name = request.POST['source_name']
+            csv_file = request.FILES['csv_file']
+
+            # Create a new DataSource object
+            DataSource.objects.create(
+                user=request.user,
+                name=source_name,
+                source_type='csv',
+                file=csv_file
+            )
+    
     return redirect('admin_dashboard')
 
 

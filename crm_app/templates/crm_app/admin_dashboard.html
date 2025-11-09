@@ -31,6 +31,61 @@
     <h3>Dynamic Dashboard</h3>
     <div class="grid-stack"></div>
 
+    <!-- Configuration Modal -->
+    <div id="widget-config-modal" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 20px; border: 1px solid #ccc; z-index: 1000;">
+        <h4>Configure Widget</h4>
+        <input type="hidden" id="config-widget-id">
+        <div>
+            <label for="data-source-select">Data Source:</label>
+            <select id="data-source-select">
+                <option value="">-- None --</option>
+                <!-- Options will be populated by JavaScript -->
+            </select>
+        </div>
+        <div id="kpi-config-options" style="display: none; margin-top: 10px;">
+            <label for="kpi-column-select">Column:</label>
+            <select id="kpi-column-select"></select>
+            <br>
+            <label for="kpi-agg-select">Calculation:</label>
+            <select id="kpi-agg-select">
+                <option value="count">Count of Rows</option>
+                <option value="sum">Sum of Column</option>
+            </select>
+        </div>
+        <br>
+        <button id="save-config-btn">Save</button>
+        <button id="close-config-btn">Close</button>
+    </div>
+    <div id="modal-backdrop" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999;"></div>
+
+    <hr>
+
+    <h3>Data Sources</h3>
+    <div>
+        <h4>Upload New CSV Data Source</h4>
+        <form method="post" action="{% url 'upload_csv' %}" enctype="multipart/form-data">
+            {% csrf_token %}
+            <p>
+                <label for="source_name">Source Name:</label>
+                <input type="text" id="source_name" name="source_name" required>
+            </p>
+            <p>
+                <label for="csv_file">CSV File:</label>
+                <input type="file" id="csv_file" name="csv_file" accept=".csv" required>
+            </p>
+            <button type="submit">Upload</button>
+        </form>
+
+        <h4>Available Data Sources</h4>
+        <ul>
+            {% for source in data_sources %}
+                <li>{{ source.name }} ({{ source.source_type }}) - <a href="{{ source.file.url }}" target="_blank">Download</a></li>
+            {% empty %}
+                <li>No data sources uploaded yet.</li>
+            {% endfor %}
+        </ul>
+    </div>
+
     <hr>
 
     <h3>Global Configuration</h3>
@@ -43,7 +98,7 @@
         <p>
             <label for="salaryModuleEnabled">Salary Module Enabled:</label>
             <input type="checkbox" id="salaryModuleEnabled" name="salaryModuleEnabled" {% if config.salaryModuleEnabled %}checked{% endif %}>
-        p>
+        </p>
         <p>
             <label for="taskModuleEnabled">Task Module Enabled:</label>
             <input type="checkbox" id="taskModuleEnabled" name="taskModuleEnabled" {% if config.taskModuleEnabled %}checked{% endif %}>
@@ -76,11 +131,25 @@
 
 {% block extra_js %}
 <!-- Gridstack JS -->
-<script src="https://cdn.jsdelivrnet.net/npm/gridstack@10.3.0/dist/gridstack-all.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.0/dist/gridstack-all.js"></script>
+<!-- Papa Parse for CSV Parsing -->
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Debounce function to limit API calls
+    // --- Data ---
+    const dataSources = JSON.parse('{{ data_sources_json|safe }}');
+
+    // --- Elements ---
+    const modal = document.getElementById('widget-config-modal');
+    const backdrop = document.getElementById('modal-backdrop');
+    const configWidgetIdInput = document.getElementById('config-widget-id');
+    const dataSourceSelect = document.getElementById('data-source-select');
+    const kpiConfigOptions = document.getElementById('kpi-config-options');
+    const kpiColumnSelect = document.getElementById('kpi-column-select');
+    const kpiAggSelect = document.getElementById('kpi-agg-select');
+
+    // --- Utility Functions ---
     function debounce(func, wait) {
         let timeout;
         return function(...args) {
@@ -90,73 +159,186 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
 
-    // Function to get CSRF token from cookies
     function getCsrfToken() {
-        return document.cookie.split('; ')
-            .find(row => row.startsWith('csrftoken='))
-            ?.split('=')[1];
+        return document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1];
     }
 
-    const grid = GridStack.init({
-        float: true, // enable floating widgets
-        cellHeight: '70px',
-        minRow: 1,
-    });
+    // --- Modal Functions ---
+    function openConfigModal(widgetEl) {
+        const widgetId = widgetEl.gridstackNode.id;
+        const widgetNode = grid.engine.nodes.get(widgetEl);
+        
+        configWidgetIdInput.value = widgetId;
+        kpiConfigOptions.style.display = 'none';
+
+        // Populate data source dropdown
+        dataSourceSelect.innerHTML = '<option value="">-- None --</option>';
+        dataSources.forEach(ds => {
+            const option = document.createElement('option');
+            option.value = ds.pk;
+            option.textContent = ds.fields.name;
+            dataSourceSelect.appendChild(option);
+        });
+
+        dataSourceSelect.value = widgetNode.data_source || '';
+        if (widgetNode.data_source) {
+            handleDataSourceChange(widgetNode.data_source, widgetNode.config);
+        }
+
+        modal.style.display = 'block';
+        backdrop.style.display = 'block';
+    }
+
+    function closeConfigModal() {
+        modal.style.display = 'none';
+        backdrop.style.display = 'none';
+    }
+
+    function handleDataSourceChange(dataSourceId, currentConfig = {}) {
+        if (!dataSourceId) {
+            kpiConfigOptions.style.display = 'none';
+            return;
+        }
+        const dataSource = dataSources.find(ds => ds.pk == dataSourceId);
+        if (!dataSource) return;
+
+        // This assumes the file is publicly accessible via the media URL
+        const fileUrl = `/media/user_uploads/${dataSource.fields.name}`; 
+        
+        Papa.parse(fileUrl, {
+            download: true,
+            header: true,
+            complete: function(results) {
+                kpiColumnSelect.innerHTML = '';
+                results.meta.fields.forEach(field => {
+                    const option = document.createElement('option');
+                    option.value = field;
+                    option.textContent = field;
+                    kpiColumnSelect.appendChild(option);
+                });
+                if (currentConfig.column) {
+                    kpiColumnSelect.value = currentConfig.column;
+                }
+                if (currentConfig.aggregation) {
+                    kpiAggSelect.value = currentConfig.aggregation;
+                }
+                kpiConfigOptions.style.display = 'block';
+            }
+        });
+    }
+
+    // --- Gridstack & Rendering ---
+    const grid = GridStack.init({ float: true, cellHeight: 'auto', minRow: 1 });
+
+    const getWidgetContent = (widget) => {
+        const type = widget.widget_type || 'widget';
+        const id = widget.id || widget.widget_id;
+        return `<div class="grid-stack-item-content-inner"><b>${type.toUpperCase()}</b><br><span class="widget-title">${id}</span><div class="widget-data">Loading...</div></div>` +
+               `<button class="config-btn" style="position: absolute; top: 5px; right: 5px;">⚙️</button>`;
+    };
+
+    async function renderAllWidgets() {
+        for (const item of grid.getGridItems()) {
+            const node = item.gridstackNode;
+            if (node.data_source && node.config) {
+                const ds = dataSources.find(d => d.pk == node.data_source);
+                if (!ds) continue;
+
+                const fileUrl = `/media/user_uploads/${ds.fields.name}`;
+                
+                Papa.parse(fileUrl, {
+                    download: true,
+                    header: true,
+                    dynamicTyping: true,
+                    complete: function(results) {
+                        let value = 'N/A';
+                        const data = results.data;
+                        const config = node.config;
+
+                        if (config.aggregation === 'count') {
+                            value = data.length;
+                        } else if (config.aggregation === 'sum' && config.column) {
+                            value = data.reduce((sum, row) => sum + (row[config.column] || 0), 0);
+                            value = value.toLocaleString();
+                        }
+                        
+                        const dataEl = item.querySelector('.widget-data');
+                        if (dataEl) dataEl.innerHTML = `<h2>${value}</h2>`;
+                    }
+                });
+            }
+        }
+    }
 
     // Load initial widgets
     fetch("{% url 'api_widgets' %}")
         .then(response => response.json())
         .then(data => {
+            const widgetsToAdd = [];
             if (data.length > 0) {
-                grid.load(data.map(w => ({
-                    x: w.x,
-                    y: w.y,
-                    w: w.width,
-                    h: w.height,
-                    id: w.widget_id,
-                    content: `<b>${w.widget_type.toUpperCase()}</b><br>${w.widget_id}`
-                })));
+                data.forEach(w => widgetsToAdd.push({
+                    x: w.x, y: w.y, w: w.width, h: w.height, id: w.widget_id,
+                    content: getWidgetContent(w),
+                    data_source: w.data_source,
+                    config: w.config
+                }));
             } else {
-                // Load some default widgets if none are saved
-                const defaultWidgets = [
-                    {x: 0, y: 0, w: 2, h: 1, id: 'kpi-users', content: '<b>KPI</b><br>Total Users'},
-                    {x: 2, y: 0, w: 2, h: 2, id: 'chart-tasks', content: '<b>Chart</b><br>Tasks Completed'},
-                    {x: 4, y: 0, w: 2, h: 1, id: 'kpi-revenue', content: '<b>KPI</b><br>Revenue'},
-                ];
-                grid.load(defaultWidgets);
+                [{x: 0, y: 0, w: 2, h: 2, id: 'kpi-users', widget_type: 'kpi'}].forEach(w => widgetsToAdd.push({...w, content: getWidgetContent(w)}));
             }
+            grid.load(widgetsToAdd);
+            renderAllWidgets();
         });
 
     // Save layout on change
     const saveLayout = debounce(() => {
-        const serializedData = grid.save(true, true).map(node => ({
-            widget_id: node.id,
-            widget_type: node.content.split('<br>')[0].replace('<b>', '').replace('</b>', '').toLowerCase(), // Infer type from content for now
-            x: node.x,
-            y: node.y,
-            width: node.w,
-            height: node.h,
-            config: {} // Empty config for now
-        }));
+        const serializedData = grid.getGridItems().map(item => {
+            const node = item.gridstackNode;
+            return {
+                widget_id: node.id,
+                widget_type: node.el.querySelector('.widget-title').textContent.includes('kpi') ? 'kpi' : 'chart',
+                x: node.x, y: node.y, width: node.w, height: node.h,
+                config: node.config || {},
+                data_source: node.data_source || null
+            }
+        });
 
         fetch("{% url 'api_widgets' %}", {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCsrfToken(),
-            },
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
             body: JSON.stringify(serializedData),
         })
         .then(response => response.json())
-        .then(data => {
-            console.log('Layout saved:', data);
-        })
-        .catch(error => {
-            console.error('Error saving layout:', error);
-        });
-    }, 1000); // Wait 1 second after the last change to save
+        .then(data => console.log('Layout saved:', data))
+        .catch(error => console.error('Error saving layout:', error));
+    }, 1000);
 
     grid.on('change', saveLayout);
+
+    // --- Event Listeners ---
+    dataSourceSelect.addEventListener('change', (e) => handleDataSourceChange(e.target.value));
+
+    document.getElementById('save-config-btn').addEventListener('click', () => {
+        const widgetId = configWidgetIdInput.value;
+        const widgetNode = grid.engine.nodes.get(widgetId);
+        if (widgetNode) {
+            widgetNode.data_source = dataSourceSelect.value ? parseInt(dataSourceSelect.value, 10) : null;
+            widgetNode.config = {
+                column: kpiColumnSelect.value,
+                aggregation: kpiAggSelect.value
+            };
+            renderAllWidgets();
+            saveLayout();
+        }
+        closeConfigModal();
+    });
+
+    document.getElementById('close-config-btn').addEventListener('click', closeConfigModal);
+
+    document.querySelector('.grid-stack').addEventListener('click', function(event) {
+        if (event.target.classList.contains('config-btn')) {
+            openConfigModal(event.target.closest('.grid-stack-item'));
+        }
+    });
 });
 </script>
 {% endblock %}
