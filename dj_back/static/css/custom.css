@@ -1,0 +1,14 @@
+/* Custom Billing Styles */
+.cost-value {
+    font-weight: bold;
+}
+.cost-moderate {
+    color: #f59e0b; /* Amber 500 */
+}
+.cost-high {
+    color: #ef4444; /* Red 500 */
+}
+.cost-very-high {
+    color: #b91c1c; /* Red 700 */
+    font-weight: 900;
+}
